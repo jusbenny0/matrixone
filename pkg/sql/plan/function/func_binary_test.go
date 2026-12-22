@@ -10872,6 +10872,13 @@ func TestTrim(t *testing.T) {
 	}
 }
 
+func TestTrimBothOverlappingMatches(t *testing.T) {
+	const input, cut, want = "20202", "202", "02"
+	if got := trimBoth(input, cut); got != want {
+		t.Fatalf("trimBoth(%q, %q) = %q, want %q", input, cut, got, want)
+	}
+}
+
 // SPLIT PART
 
 func initSplitPart() []tcTemp {

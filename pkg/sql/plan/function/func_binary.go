@@ -10733,7 +10733,7 @@ func trimBoth(src, cuts string) string {
 	if len(cuts) == 0 {
 		return src
 	}
-	return trimLeading(trimTrailing(src, cuts), cuts)
+	return trimTrailing(trimLeading(src, cuts), cuts)
 }
 
 func trimLeading(src, cuts string) string {
