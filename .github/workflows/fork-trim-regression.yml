@@ -1,0 +1,35 @@
+name: MatrixOne TRIM regression
+
+on:
+  push:
+    branches:
+      - ci/35604-trim-both-order
+
+permissions:
+  contents: read
+
+jobs:
+  trim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: dbc5277ccab274f961ea1424e7ff1a5c05e2299d
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build native dependencies
+        run: make cgo NATIVE_BUILD_JOBS=5
+      - name: Run TRIM tests
+        env:
+          GOMAXPROCS: 5
+          GOWORK: "off"
+        run: |
+          export CGO_CFLAGS="-I$PWD/thirdparties/install/include"
+          export CGO_LDFLAGS="-Wl,-rpath,$PWD/thirdparties/install/lib -L$PWD/thirdparties/install/lib -lusearch_c -lm"
+          export LD_LIBRARY_PATH="$PWD/thirdparties/install/lib:$PWD/cgo/xcall"
+          git rev-parse HEAD
+          go test -p 5 -vet=off -mod=readonly -tags matrixone_test -run '^TestTrim(BothOverlappingMatches)?$' -count=1 -v ./pkg/sql/plan/function
