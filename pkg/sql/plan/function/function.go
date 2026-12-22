@@ -776,6 +776,10 @@ func getFunctionByName(
 		(args[0].Oid == types.T_enum || args[0].Oid.IsMySQLString()) {
 		check = fixedTypeMatch(f.Overloads, args)
 	}
+	if r.fid == TRIM && storedUnaryOperandBinding(ctx) &&
+		(check.status == succeedMatched || check.status == succeedWithCast) {
+		check.idx = 0
+	}
 	if r.fid == MINUS && signedUnsignedSubtraction(ctx, args) {
 		check = newCheckResultWithCast(3, integerDomainOperands(args))
 	}

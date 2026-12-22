@@ -397,6 +397,7 @@ type storedUnaryOperandBindingContextKey struct{}
 // (DEFAULT, ON UPDATE, generated column, CHECK, index, partition). DUMP/LOAD
 // binds the SQL text of a stored expression again and requires the same tree,
 // so a wider operand needs a binding era there (#35530). Queries never use it.
+// TRIM keeps overload 0 in these expressions for the same reason.
 func WithStoredUnaryOperandBinding(ctx context.Context) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -406,4 +407,13 @@ func WithStoredUnaryOperandBinding(ctx context.Context) context.Context {
 
 func storedUnaryOperandBinding(ctx context.Context) bool {
 	return ctx != nil && ctx.Value(storedUnaryOperandBindingContextKey{}) != nil
+}
+
+// WithBoundTrimBinding keeps TRIM overload 0 when a stored call is resolved
+// again outside the binding of its SQL text.
+func WithBoundTrimBinding(ctx context.Context, boundOverload int64) context.Context {
+	if boundOverload != EncodeOverloadID(TRIM, 0) {
+		return ctx
+	}
+	return WithStoredUnaryOperandBinding(ctx)
 }
