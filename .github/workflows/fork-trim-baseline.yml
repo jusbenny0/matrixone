@@ -1,0 +1,58 @@
+name: MatrixOne TRIM baseline regression
+
+on:
+  push:
+    branches:
+      - ci/35604-trim-both-baseline
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Verify regressions fail on upstream main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build native dependencies
+        run: flock /tmp/oss-build.lock make cgo NATIVE_BUILD_JOBS=5
+      - name: Run new tests against the original implementations
+        env:
+          GOMAXPROCS: 3
+          GOGC: 50
+          GOWORK: "off"
+          BASE: e666e76cf15ecd3af8525d91ea9ad074e74f3804
+        run: |
+          export CGO_CFLAGS="-I$PWD/thirdparties/install/include"
+          export CGO_LDFLAGS="-Wl,-rpath,$PWD/thirdparties/install/lib -L$PWD/thirdparties/install/lib -lusearch_c -lm"
+          export LD_LIBRARY_PATH="$PWD/thirdparties/install/lib:$PWD/cgo/xcall"
+          while IFS= read -r source; do
+            case "$source" in
+              *_test.go) ;;
+              *) git restore --source "$BASE" -- "$source" ;;
+            esac
+          done < <(git diff --name-only "$BASE" -- pkg/sql/plan)
+          if flock /tmp/oss-build.lock go test -p 2 -vet=off -mod=readonly -tags matrixone_test -count=1 -timeout 20m -json -run 'TestTrim(BothOverlap|Binding)$|TestStoredTrimKeepsCatalogBinding|TestResolvingTrimAgainKeepsOverload' ./pkg/sql/plan ./pkg/sql/plan/function > "$RUNNER_TEMP/trim-baseline.json"; then
+            echo "Expected the new regressions to fail"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/trim-baseline.json"
+          python3 - "$RUNNER_TEMP/trim-baseline.json" <<'PY'
+          import json
+          import sys
+
+          expected = {"TestTrimBothOverlap", "TestTrimBinding", "TestStoredTrimKeepsCatalogBinding", "TestResolvingTrimAgainKeepsOverload"}
+          with open(sys.argv[1]) as log:
+              events = [json.loads(line) for line in log]
+          failed = {event.get("Test") for event in events if event.get("Action") == "fail"}
+          if missing := expected - failed:
+              raise SystemExit(f"Missing assertion failures: {sorted(missing)}")
+          PY
