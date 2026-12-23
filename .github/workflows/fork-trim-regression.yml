@@ -1,0 +1,36 @@
+name: MatrixOne TRIM planner regression
+
+on:
+  push:
+    branches:
+      - ci/35604-trim-merge
+
+permissions:
+  contents: read
+
+jobs:
+  planner:
+    name: Planner and function tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: bcef89970420a57f885502a4395e94bbf061abaf
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build native dependencies
+        run: flock /tmp/oss-build.lock make cgo NATIVE_BUILD_JOBS=5
+      - name: Test both Go packages
+        env:
+          GOMAXPROCS: 5
+          GOWORK: "off"
+        run: |
+          export CGO_CFLAGS="-I$PWD/thirdparties/install/include"
+          export CGO_LDFLAGS="-Wl,-rpath,$PWD/thirdparties/install/lib -L$PWD/thirdparties/install/lib -lusearch_c -lm"
+          export LD_LIBRARY_PATH="$PWD/thirdparties/install/lib:$PWD/cgo/xcall"
+          git rev-parse HEAD
+          flock /tmp/oss-build.lock go test -p 5 -mod=readonly -tags matrixone_test -count=1 -timeout 20m ./pkg/sql/plan ./pkg/sql/plan/function
